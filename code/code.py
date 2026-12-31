@@ -24,6 +24,8 @@ first_name = "Alberto"
 last_name = "Tam Yong"
 title = "Badge Design Lead"
 organization = "IEEE Rising Stars Conf."
+qr_email = "risingstars@ieee.org"
+qr_linkedin_url = "https://ieee-risingstars.org/"
 
 # --- Hardware ---
 TFT_DC = microcontroller.pin.GPIO14
@@ -518,10 +520,11 @@ screenflipcnt = 1
 badge_screen = generate_name_screen(first_name, last_name, title, organization)
 ad_screen = generate_name_screen("Alberto", "Tam Yong", "", "IEEE RS Badge Lead")
 #qr_screen1 = img_qr_func("qr-link-risingstarswebsite_200px.bmp",200,200,"www.ieee-risingstars.org")
-qr_screen1 = img_text_to_qr_func("www.ieee-risingstars.org",200,200,"www.ieee-risingstars.org")
 #qr_screen2 = img_qr_func("qr-link-risingstarslinkedin_200px.bmp",200,200,"LinkedIn for IEEE Rising Stars Conference")
 #qr_screen2 = img_text_to_qr_func("qr-link-risingstarslinkedin_200px.bmp",200,200,"LinkedIn for IEEE Rising Stars Conference")
-qr_screen2 = img_text_to_qr_func("alberto.tamyong.us@ieee.org",200,200,"alberto.tamyong.us@ieee.org")
+qr_screen1 = img_text_to_qr_func("www.ieee-risingstars.org",200,200,"www.ieee-risingstars.org")
+qr_screen2_string = first_name + ", " + last_name
+qr_screen2 = img_text_to_qr_func(qr_screen2_string,200,200,qr_screen2_string)
 screen_flip_count = 20
 badge_loaded = 2
 while True:

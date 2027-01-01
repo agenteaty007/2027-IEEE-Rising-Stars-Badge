@@ -5,9 +5,10 @@ CircuitPython software for the Rising Stars badge.
 ## Setup and personalization
 
 The board runs the files in the [`code`](code) directory. To install an update,
-copy `badge_ui.py` and `code.py` to the root of the CIRCUITPY drive, with
-`badge_ui.py` first. Keep the existing `lib` directory and the logo bitmap from
-this repository's `code` directory on the drive. CircuitPython normally
+copy `badge_ui.py`, `badge_games.py`, and `risingstars_logo_globe_48px.bmp` to
+the root of the CIRCUITPY drive, then copy `code.py` last. Keep the existing
+`lib` directory and badge logo bitmap from this repository's `code` directory
+on the drive. CircuitPython normally
 restarts when files are changed. Back up any personal changes on the drive
 before copying.
 
@@ -54,6 +55,26 @@ alternate. The test uses physical button numbers, regardless of remapping:
 
 If Back is remapped, holding that physical button both performs its test
 function and exits after the configured hold time.
+
+### Games
+
+Choose **Reaction** or **Dodge** from the menu. Use the configured Up and Down
+buttons to choose Easy, Medium, or Hard, then choose Shapes or Logo. Select
+confirms each choice. The logo mode uses the supplied 48×48 logo; if its bitmap
+is missing, the game displays an error instead. Hold Back to leave a game.
+
+- **Reaction:** Release Select, wait for GO, then press Select. You get three
+  attempts. Pressing early or missing the response window consumes an attempt.
+  The response windows are 2 seconds on Easy, 1.5 on Medium, and 1 on Hard.
+- **Dodge:** Hold Down to move left or Select to move right. Avoid the falling
+  obstacles; each one avoided earns a point. The game ends after 30 seconds or
+  three collisions. Higher difficulties use faster, more frequent obstacles.
+
+On the result screen, press Select to replay or briefly press Back to change the
+appearance or difficulty. Each game's best result per difficulty is shared
+between visual modes and kept only until the badge restarts. No scores are
+written to the drive or nonvolatile memory. Game-specific LED feedback gives
+way to the usual animation after leaving the game.
 
 ### Remapping buttons
 

@@ -18,7 +18,12 @@ import os
 import struct
 import gifio
 import pwmio
+import random
 from badge_ui import ButtonEvents, HardwareTest, Navigation
+from badge_games import (
+    DIFFICULTIES, MAX_OBSTACLES, OBSTACLE_SIZE, PLAYER_Y,
+    DodgeGame, ReactionGame,
+)
 
 # --- Config ---
 # customize for your badge main screen info
@@ -37,7 +42,7 @@ qr_linkedin_url = ''
 # 3 = upper right, 4 = lower right. Use each number exactly once.
 BUTTON_BINDINGS = {"up": 1, "down": 2, "back": 3, "select": 4}
 BUTTON_DEBOUNCE_SECONDS = 0.03
-BUTTON_HOLD_SECONDS = 2.0
+BUTTON_HOLD_SECONDS = 1.0
 
 # --- Version ---
 version = '1.0.1'
@@ -582,6 +587,229 @@ class ExampleScreen(Screen):
         self.group = None
 
 
+GAME_LOGO = "risingstars_logo_globe_48px.bmp"
+
+
+def game_shape():
+    bitmap = displayio.Bitmap(48, 48, 2)
+    palette = displayio.Palette(2)
+    palette.make_transparent(0)
+    palette[1] = 0x33CCFF
+    for y in range(48):
+        for x in range(48):
+            if (x - 24) ** 2 + (y - 24) ** 2 < 23 ** 2:
+                bitmap[x, y] = 1
+    return bitmap, palette
+
+
+class GameScreen(Screen):
+    def __init__(self, kind, buttons):
+        self.kind = kind
+        self.buttons = buttons
+        self.best_scores = [None, None, None]
+
+    def enter(self, now):
+        self.difficulty = 0
+        self.style = 0
+        self.game = None
+        self.bitmap = None
+        self.sprite = None
+        self.obstacle_sprites = None
+        self.show_setup("difficulty")
+
+    def show_setup(self, phase):
+        self.phase = phase
+        self.group = displayio.Group()
+        self.group.append(text_label(self.kind.upper(), 16, 25, 2))
+        heading = "Difficulty" if phase == "difficulty" else "Appearance"
+        self.group.append(text_label(heading, 32, 75, 2))
+        self.choice_text = text_label("", 55, 120, 2)
+        self.group.append(self.choice_text)
+        self.group.append(text_label(
+            "B{}/B{} change  B{} select".format(
+                BUTTON_BINDINGS["up"], BUTTON_BINDINGS["down"], BUTTON_BINDINGS["select"]
+            ), 12, 180
+        ))
+        self.group.append(text_label("Hold B{}: menu".format(BUTTON_BINDINGS["back"]), 12, 220))
+        self.update_choice()
+        show_group(self.group)
+
+    def update_choice(self):
+        if self.phase == "difficulty":
+            self.choice_text.text = "< {} >".format(DIFFICULTIES[self.difficulty])
+        else:
+            self.choice_text.text = "< {} >".format(("Shapes", "Logo")[self.style])
+
+    def start_game(self, now):
+        if self.style == 0:
+            bitmap, palette = game_shape()
+        else:
+            try:
+                bitmap = displayio.OnDiskBitmap(GAME_LOGO)
+                palette = bitmap.pixel_shader
+                if not isinstance(palette, displayio.Palette):
+                    raise ValueError("Game logo must be an indexed bitmap")
+                if bitmap.width != 48 or bitmap.height != 48:
+                    raise ValueError("Game logo must be 48x48 pixels")
+                palette.make_transparent(0)
+            except (OSError, ValueError) as error:
+                print("Game logo unavailable:", error)
+                self.phase = "error"
+                self.group = displayio.Group()
+                self.group.append(text_label("Logo unavailable", 25, 70, 2))
+                self.group.append(text_label("Check " + GAME_LOGO, 8, 110))
+                self.group.append(text_label("B{}: setup  Hold B{}: menu".format(
+                    BUTTON_BINDINGS["back"], BUTTON_BINDINGS["back"]
+                ), 8, 210))
+                show_group(self.group)
+                return
+
+        self.bitmap = bitmap
+        self.game = (ReactionGame(self.difficulty, random.random) if self.kind == "Reaction"
+                     else DodgeGame(self.difficulty, random.random))
+        self.phase = "play"
+        self.group = displayio.Group()
+        if self.kind == "Reaction":
+            self.group.append(text_label("REACTION", 10, 20, 2))
+            self.hud = text_label("", 190, 20)
+            self.status = text_label("", 28, 65, 2)
+            self.detail = text_label("", 16, 180)
+            self.sprite = displayio.TileGrid(bitmap, pixel_shader=palette, x=136, y=95)
+            self.sprite.hidden = True
+            self.group.append(self.sprite)
+            footer = "B{}: react  Hold B{}: menu".format(
+                BUTTON_BINDINGS["select"], BUTTON_BINDINGS["back"]
+            )
+        else:
+            self.hud = text_label("", 8, 18)
+            self.status = text_label("", 45, 70, 2)
+            self.detail = text_label("", 8, 205)
+            obstacle_bitmap = displayio.Bitmap(OBSTACLE_SIZE, OBSTACLE_SIZE, 1)
+            obstacle_palette = displayio.Palette(1)
+            obstacle_palette[0] = 0xFF5533
+            self.obstacle_sprites = []
+            for _ in range(MAX_OBSTACLES):
+                obstacle = displayio.TileGrid(obstacle_bitmap, pixel_shader=obstacle_palette)
+                obstacle.hidden = True
+                self.obstacle_sprites.append(obstacle)
+                self.group.append(obstacle)
+            self.sprite = displayio.TileGrid(bitmap, pixel_shader=palette, x=136, y=PLAYER_Y)
+            self.group.append(self.sprite)
+            footer = "B{}:left B{}:right Hold B{}:menu".format(
+                BUTTON_BINDINGS["down"], BUTTON_BINDINGS["select"], BUTTON_BINDINGS["back"]
+            )
+        self.group.append(self.hud)
+        self.group.append(self.status)
+        self.group.append(self.detail)
+        self.group.append(text_label(footer, 8, 230))
+        show_group(self.group)
+
+    def show_result(self):
+        result = self.game.best if self.kind == "Reaction" else self.game.score
+        best = self.best_scores[self.difficulty]
+        if result is not None and (best is None or
+                (result < best if self.kind == "Reaction" else result > best)):
+            self.best_scores[self.difficulty] = result
+            best = result
+        self.phase = "result"
+        self.group = displayio.Group()
+        self.group.append(text_label("RESULT", 65, 28, 2))
+        if self.kind == "Reaction":
+            value = "No valid time" if result is None else "{:.0f} ms".format(result * 1000)
+            best_text = "--" if best is None else "{:.0f} ms".format(best * 1000)
+        else:
+            value = "{} points".format(result)
+            best_text = "{} points".format(best)
+        self.group.append(text_label(value, 38, 78, 2))
+        self.group.append(text_label("Best: " + best_text, 38, 125))
+        self.group.append(text_label("B{}: replay  B{}: setup".format(
+            BUTTON_BINDINGS["select"], BUTTON_BINDINGS["back"]
+        ), 12, 180))
+        self.group.append(text_label("Hold B{}: menu".format(BUTTON_BINDINGS["back"]), 12, 220))
+        show_group(self.group)
+        self.bitmap = None
+        self.sprite = None
+        self.obstacle_sprites = None
+
+    def handle_event(self, button, event, now):
+        if event == "short" and button == BUTTON_BINDINGS["back"]:
+            if self.phase == "style":
+                self.show_setup("difficulty")
+            elif self.phase in ("error", "result"):
+                self.show_setup("style")
+        if event != "pressed":
+            return
+        if self.phase in ("difficulty", "style"):
+            if button in (BUTTON_BINDINGS["up"], BUTTON_BINDINGS["down"]):
+                step = -1 if button == BUTTON_BINDINGS["up"] else 1
+                if self.phase == "difficulty":
+                    self.difficulty = (self.difficulty + step) % len(DIFFICULTIES)
+                else:
+                    self.style = (self.style + step) % 2
+                self.update_choice()
+            elif button == BUTTON_BINDINGS["select"]:
+                if self.phase == "difficulty":
+                    self.show_setup("style")
+                else:
+                    self.start_game(now)
+        elif self.phase == "play" and self.kind == "Reaction":
+            if button == BUTTON_BINDINGS["select"]:
+                self.game.press(now)
+        elif self.phase == "result" and button == BUTTON_BINDINGS["select"]:
+            self.start_game(now)
+
+    def update(self, now):
+        green = False
+        red = False
+        if self.phase == "play":
+            if self.kind == "Reaction":
+                self.game.update(now, self.buttons.pressed[BUTTON_BINDINGS["select"]])
+                state = self.game.state
+                attempt = self.game.attempts if state == "feedback" else self.game.attempts + 1
+                update_text(self.hud, "Attempt {}/3".format(min(3, attempt)))
+                messages = {"release": "RELEASE", "wait": "WAIT...", "go": "GO!",
+                            "feedback": self.game.message, "result": ""}
+                update_text(self.status, messages[state])
+                if state == "feedback" and self.game.message == "GOOD":
+                    detail = "{:.0f} ms".format(self.game.last_time * 1000)
+                else:
+                    detail = "Press when GO appears"
+                update_text(self.detail, detail)
+                self.sprite.hidden = state != "go"
+                green = state == "go" or (state == "feedback" and self.game.message == "GOOD")
+                red = state == "feedback" and self.game.message != "GOOD"
+            else:
+                self.game.update(now, self.buttons.pressed[BUTTON_BINDINGS["down"]],
+                                 self.buttons.pressed[BUTTON_BINDINGS["select"]])
+                update_text(self.hud, "Score: {}  Lives: {}  Time: {:02d}".format(
+                    self.game.score, self.game.lives, int(self.game.remaining + 0.999)
+                ))
+                update_text(self.status, "RELEASE" if self.game.state == "release" else "")
+                update_text(self.detail, "")
+                self.sprite.x = int(self.game.player_x)
+                for index, sprite in enumerate(self.obstacle_sprites):
+                    obstacle = self.game.obstacles[index]
+                    sprite.hidden = obstacle is None
+                    if obstacle is not None:
+                        sprite.x, sprite.y = int(obstacle[0]), int(obstacle[1])
+                red = now < self.game.hit_until
+                green = self.game.state == "play" and not red
+            if self.game.state == "result":
+                self.show_result()
+        green_led1.value = green
+        red_led2.value = red
+        rgb_led.color = (16 if red else 0, 16 if green else 0, 0)
+
+    def exit(self):
+        self.group = None
+        self.bitmap = None
+        self.sprite = None
+        self.obstacle_sprites = None
+        self.game = None
+        green_led1.value = green_led1_status
+        red_led2.value = not green_led1_status
+
+
 badge_screen = generate_name_screen(first_name, last_name, title, organization)
 qr_screen1_string = qr_linkedin_url if qr_linkedin_url != '' else qr_email
 qr_screen1 = img_text_to_qr_func(qr_screen1_string, 200, 200, qr_screen1_string)
@@ -597,11 +825,13 @@ screen_entries = (
     ("gif", "GIF", GifScreen()),
     ("hardware", "Hardware", HardwareScreen(buttons)),
     ("example", "Example", ExampleScreen()),
+    ("reaction", "Reaction", GameScreen("Reaction", buttons)),
+    ("dodge", "Dodge", GameScreen("Dodge", buttons)),
 )
 navigation = Navigation(
     tuple(entry[0] for entry in screen_entries),
     BUTTON_BINDINGS,
-    interactive_screens=("hardware",),
+    interactive_screens=("hardware", "reaction", "dodge"),
 )
 screens = {entry[0]: entry[2] for entry in screen_entries}
 screens["menu"] = MenuScreen(navigation, tuple(entry[1] for entry in screen_entries))
@@ -625,8 +855,9 @@ while True:
             gc.collect()
         else:
             screens[navigation.screen].handle_event(button, event, now)
-    green_led1_blink()
-    if navigation.screen != "hardware":
+    if navigation.screen not in ("reaction", "dodge"):
+        green_led1_blink()
+    if navigation.screen not in ("hardware", "reaction", "dodge"):
         rgb_led.color = custom_wheel2(int(now * 10) % 17, 16)
     screens[navigation.screen].update(now)
     time.sleep(0.02)

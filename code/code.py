@@ -20,12 +20,12 @@ import gifio
 import pwmio
 
 # --- Config ---
-first_name = "Alberto"
-last_name = "Tam Yong"
-title = "Badge Design Lead"
-organization = "IEEE Rising Stars Conf."
-qr_email = "risingstars@ieee.org"
-qr_linkedin_url = "https://ieee-risingstars.org/"
+first_name = 'YourFirstName'
+last_name = 'YourLastName'
+title = 'YourTitle'
+organization = 'YourOrganization'
+qr_email = 'youremail@ieee.org'
+qr_linkedin_url = ''
 
 # --- Hardware ---
 TFT_DC = microcontroller.pin.GPIO14

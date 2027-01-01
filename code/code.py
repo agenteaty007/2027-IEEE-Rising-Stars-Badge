@@ -27,6 +27,9 @@ organization = 'YourOrganization'
 qr_email = 'youremail@ieee.org'
 qr_linkedin_url = ''
 
+# --- Version ---
+version = '1.0.0'
+
 # --- Hardware ---
 TFT_DC = microcontroller.pin.GPIO14
 TFT_CS = microcontroller.pin.GPIO10

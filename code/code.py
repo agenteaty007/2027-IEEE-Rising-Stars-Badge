@@ -18,6 +18,7 @@ import os
 import struct
 import gifio
 import pwmio
+from badge_ui import ButtonEvents, HardwareTest, Navigation
 
 # --- Config ---
 # customize for your badge main screen info
@@ -31,6 +32,12 @@ qr_last_name = 'YourLastName'
 # change email and linkedin url, if you like
 qr_email = 'youremail@ieee.org'
 qr_linkedin_url = ''
+
+# Physical buttons: 1 = upper left, 2 = lower left,
+# 3 = upper right, 4 = lower right. Use each number exactly once.
+BUTTON_BINDINGS = {"up": 1, "down": 2, "back": 3, "select": 4}
+BUTTON_DEBOUNCE_SECONDS = 0.03
+BUTTON_HOLD_SECONDS = 2.0
 
 # --- Version ---
 version = '1.0.0'
@@ -68,7 +75,7 @@ green_led1.direction = digitalio.Direction.OUTPUT
 red_led2 = digitalio.DigitalInOut(LED2_RED)
 red_led2.direction = digitalio.Direction.OUTPUT
 
-rgb_led = adafruit_rgbled.RGBLED(RED_LED, BLUE_LED, GREEN_LED, invert_pwm=True)
+rgb_led = adafruit_rgbled.RGBLED(RED_LED, GREEN_LED, BLUE_LED, invert_pwm=True)
 # rgb_led.color = (255, 0, 0)
 
 # wait a bit for powerup
@@ -125,12 +132,6 @@ def get_files(base):
                     file_names.append(filetext)
     return file_names
 
-screen_state = 1
-screen_default = 1
-screen_badge = 1
-screen_trailer = 2
-screen_qr1 = 3
-screen_qr2 = 4
 # ------------------ END OF SETUP --------------------
 
 # print("Hello World!")
@@ -179,64 +180,6 @@ def custom_wheel2(pos,max_brightness=255):
     return int(pos * 3), 0, int(max_brightness - (pos*3))
 
 
-wheel_delay = 1
-wheel_delay_count = 0
-wheel = 0
-colorwheel_enable = 1
-def buttons_scan():
-    global wheel_delay, wheel_delay_count, wheel, colorwheel_enable
-    global screen_state
-    brightness = 16
-    irq_button = 0
-    nSw = [1,button_s1.value,button_s2.value, button_s3.value, button_s4.value, 0,0]
-    # print(nSw[1],nSw[2],nSw[3],nSw[4],nSw[5],nSw[6])
-    sw = [not value for value in nSw]
-    for stat in sw:
-        if stat == 1:
-            irq_button = 1
-            break
-
-
-    if wheel_delay_count >= wheel_delay:
-        wheel = (wheel + 1) % (brightness+1)
-        # if wheel > 256: wheel = 0
-        wheel_delay_count = 0
-
-
-    if sw[1]: colorwheel_enable = 1
-    if sw[4]: colorwheel_enable = 0
-    if sw[1]:
-        wheel_delay_count = wheel_delay_count
-        time.sleep(0.05) # debouncer
-    else: wheel_delay_count = wheel_delay_count + 1
-
-    if sw[3] or sw[2] or sw[4]:
-        # manual LED colors: r,g,b
-        rgb_led.color = (brightness*sw[3],brightness*sw[6],brightness*sw[4])
-    elif colorwheel_enable:
-        #rgb_led.color = colorwheel(wheel) # note, kinda bright
-        rgb_led.color = custom_wheel2(wheel,brightness) # custom
-    elif not colorwheel_enable:
-        rgb_led.color = (0,0,0)
-
-    # screen state control
-    if sw[3] or sw[4] or sw[1] or sw[2]:
-        if sw[3]:
-            screen_state = screen_qr1
-        elif sw[2]:
-            screen_state = screen_qr2
-        elif sw[4]:
-            screen_state = screen_badge
-        elif sw[1] and screen_state != screen_trailer:
-            screen_state = screen_trailer
-        elif sw[1] and screen_state != screen_badge:
-            screen_state = screen_badge
-        else:
-            screen_state = screen_default
-        time.sleep(0.05) # debouncer
-
-badge_loaded = 0
-
 def generate_name_screen(fname, lname, text_title, text_organization, logo_file="Full Logo 2027 Shine 320x100.bmp"):
     screenvar = displayio.Group()
     # f = open(logo_file, "rb")
@@ -270,7 +213,7 @@ def generate_name_screen(fname, lname, text_title, text_organization, logo_file=
         text_name_scale = 3
         text_name_size = len(text_name)
         text_name_xpixels = text_name_scale * text_name_size * FONT_X_SIZE    # total pixel width of the string
-        x_off_center_calc = (DISPLAY_WIDTH/2) - (text_name_xpixels/2)
+        x_off_center_calc = int((DISPLAY_WIDTH/2) - (text_name_xpixels/2))
         text_group_name = displayio.Group(scale=text_name_scale, x=x_off_center_calc, y=130)
         text_area_name = label.Label(font, text=text_name, color=color)
         text_group_name.append(text_area_name) # subgroup for text scaling
@@ -282,7 +225,7 @@ def generate_name_screen(fname, lname, text_title, text_organization, logo_file=
         text_name_scale = 2
         text_name_size = len(text_name)
         text_name_xpixels = text_name_scale * text_name_size * FONT_X_SIZE    # total pixel width of the string
-        x_off_center_calc = (DISPLAY_WIDTH/2) - (text_name_xpixels/2)
+        x_off_center_calc = int((DISPLAY_WIDTH/2) - (text_name_xpixels/2))
         text_group_name = displayio.Group(scale=text_name_scale, x=x_off_center_calc, y=(130 + y_off_calc))
         text_area_name = label.Label(font, text=text_name, color=color)
         text_group_name.append(text_area_name) # subgroup for text scaling
@@ -313,78 +256,8 @@ def generate_name_screen(fname, lname, text_title, text_organization, logo_file=
     return screenvar
 
 
-#while True:
-def badge_func(screen1, screen2=0):
-    global badge_loaded
-    if badge_loaded == 2:
-        display.root_group = screen1
-        # badge_loaded = 0                  # For animated text, uncomment this
-    else:
-        display.root_group = screen2
-        badge_loaded = 2
-
-    # Refresh the display to have it actually show the image
-    # NOTE: Do not refresh eInk displays sooner than 180 seconds
-    display.refresh()
-    #print("refreshed")
-
-            # memory clean up
-    gc.collect()
-    print('Free memory at code point 1: {} bytes'.format(gc.mem_free()) )
-    print(badge_loaded)
-
 COL_OFFSET = 0
 ROW_OFFSET = 30
-def gif_func():
-    bg = displayio.Group()
-    # Set black background to clear screen
-    bg_gif = displayio.Bitmap(320,240,1)
-    # bg_gif = displayio.Bitmap(160,90,1)
-    bg_black = displayio.Palette(1)
-    bg_black[0] = color_black
-    bg_sprite = displayio.TileGrid(bg_gif,pixel_shader=bg_black,x=0,y=0)
-    bg.append(bg_sprite)
-    # Place the display group on the screen
-    display.root_group = bg
-    display.refresh()
-
-    files = get_files("/")
-    for i in range(len(files)):
-        odg = gifio.OnDiskGif(files[i])
-        # Skip Feather GIFs if put on PyPortal
-        # if odg.width != DISPLAY_WIDTH:
-            # print("File "+files[i]+" not right width, skipping\n")
-            # continue
-
-        start = time.monotonic()
-        next_delay = odg.next_frame()  # Load the first frame
-        end = time.monotonic()
-        call_delay = end - start
-
-        # Display GIF file frames
-        # note that this is the direct writing approach
-        # initial GIF is rotated due to hw, so just rotated GIF instead
-        while screen_state == screen_trailer:
-            sleeptime = max(0, next_delay - call_delay)
-            time.sleep(sleeptime)
-            next_delay = odg.next_frame()
-            display_bus.send(42, struct.pack(">hh", COL_OFFSET, odg.bitmap.width - 1 + COL_OFFSET))
-            display_bus.send(43, struct.pack(">hh", ROW_OFFSET, odg.bitmap.height - 1 + ROW_OFFSET))
-            display_bus.send(44, odg.bitmap)
-            green_led1_blink()
-            buttons_scan()
-            if screen_state != screen_trailer:
-                break
-        # End while
-        # Clean up memory
-        odg.deinit()
-        odg = None
-        gc.collect()
-        print('Free memory at code point 1: {} bytes'.format(gc.mem_free()) )
-        time.sleep(0.05)
-        break
-
-
 def img_qr_func(img_file, img_size_x, img_size_y, img_caption):
     screenvar = displayio.Group()
 
@@ -522,46 +395,231 @@ def img_text_to_qr_func(text_to_qr, img_size_x, img_size_y, img_caption):
     return screenvar
 #------
 
-#print("done")
-prev_state = 0
-screenflipcnt = 1
-badge_screen = generate_name_screen(first_name, last_name, title, organization)
-ad_screen = generate_name_screen("Alberto", "Tam Yong", "", "IEEE RS Badge Lead")
-#qr_screen1 = img_qr_func("qr-link-risingstarswebsite_200px.bmp",200,200,"www.ieee-risingstars.org")
-#qr_screen2 = img_qr_func("qr-link-risingstarslinkedin_200px.bmp",200,200,"LinkedIn for IEEE Rising Stars Conference")
-#qr_screen2 = img_text_to_qr_func("qr-link-risingstarslinkedin_200px.bmp",200,200,"LinkedIn for IEEE Rising Stars Conference")
-qr_screen1_string = qr_linkedin_url if qr_linkedin_url != '' else qr_email
-qr_screen1 = img_text_to_qr_func(qr_screen1_string,200,200,qr_screen1_string)
-qr_screen2_string = qr_first_name + ", " + qr_last_name
-qr_screen2 = img_text_to_qr_func(qr_screen2_string,200,200,qr_screen2_string)
-screen_flip_count = 20
-badge_loaded = 2
-while True:
-    # pass
-    green_led1_blink()
-    buttons_scan()
-    time.sleep(0.05)
-    screenflipcnt += 1
-    if screenflipcnt % screen_flip_count == 0:
-        if prev_state == screen_badge:
-            prev_state = screen_trailer
-    if prev_state != screen_state:
-        prev_state = screen_state
-        if screen_state == screen_badge:
-            #badge_func(badge_screen, ad_screen)
-            badge_func(badge_screen)
-        elif screen_state == screen_trailer:
-            gif_func()
-        elif screen_state == screen_qr1:
-            badge_func(qr_screen1)
-        elif screen_state == screen_qr2:
-            badge_func(qr_screen2)
-        else:
-            #badge_func(badge_screen, ad_screen)
-            badge_func(badge_screen)
+class Screen:
+    """Override the hooks your screen needs; keep each hook non-blocking."""
 
-# while True:
-#     green_led1.value = 1
-#     time.sleep(1)
-#     green_led1.value = 0
-#     time.sleep(1)
+    def enter(self, now):
+        pass
+
+    def handle_event(self, button, event, now):
+        pass
+
+    def update(self, now):
+        pass
+
+    def exit(self):
+        pass
+
+
+def show_group(group):
+    display.root_group = group
+    display.refresh()
+
+
+def text_label(text, x, y, scale=1):
+    return label.Label(font, text=text, color=color, x=x, y=y, scale=scale)
+
+
+def update_text(item, text):
+    if item.text != text:
+        item.text = text
+
+
+class StaticScreen(Screen):
+    def __init__(self, group):
+        self.group = group
+
+    def enter(self, now):
+        show_group(self.group)
+
+
+class MenuScreen(Screen):
+    def __init__(self, navigation, titles):
+        self.navigation = navigation
+        self.titles = titles
+
+    def enter(self, now):
+        self.group = displayio.Group()
+        self.group.append(text_label("SCREENS", 112, 20, 2))
+        positions = {1: (3, 65), 2: (3, 175), 3: (258, 65), 4: (258, 175)}
+        for action, button in self.navigation.bindings.items():
+            x, y = positions[button]
+            self.group.append(text_label(action.upper(), x, y))
+        self.rows = []
+        for row in range(min(5, len(self.titles))):
+            item = text_label("", 80, 65 + row * 28, 2)
+            self.rows.append(item)
+            self.group.append(item)
+        self.counter = text_label("", 145, 220)
+        self.group.append(self.counter)
+        self.last_selected = -1
+        self.update(now)
+        show_group(self.group)
+
+    def update(self, now):
+        selected = self.navigation.selected
+        if selected == self.last_selected:
+            return
+        self.last_selected = selected
+        start = max(0, min(selected - 2, len(self.titles) - len(self.rows)))
+        for row, item in enumerate(self.rows):
+            index = start + row
+            prefix = "> " if index == selected else "  "
+            item.text = prefix + self.titles[index]
+        self.counter.text = "{}/{}".format(selected + 1, len(self.titles))
+
+    def exit(self):
+        self.rows = None
+        self.counter = None
+        self.group = None
+
+
+class GifScreen(Screen):
+    def enter(self, now):
+        self.gif = None
+        self.previous_auto_refresh = display.auto_refresh
+        files = get_files("/")
+        if not files:
+            group = displayio.Group()
+            group.append(text_label("No GIF files found", 45, 100, 2))
+            group.append(text_label("Press Back for menu", 55, 140))
+            show_group(group)
+            return
+        show_group(displayio.Group())
+        self.gif = gifio.OnDiskGif(files[0])
+        display.auto_refresh = False
+        self.next_frame_at = now
+
+    def update(self, now):
+        if self.gif is None or now < self.next_frame_at:
+            return
+        delay = self.gif.next_frame()
+        display_bus.send(42, struct.pack(">hh", COL_OFFSET, self.gif.bitmap.width - 1 + COL_OFFSET))
+        display_bus.send(43, struct.pack(">hh", ROW_OFFSET, self.gif.bitmap.height - 1 + ROW_OFFSET))
+        display_bus.send(44, self.gif.bitmap)
+        self.next_frame_at = time.monotonic() + max(0.01, delay)
+
+    def exit(self):
+        if self.gif is not None:
+            self.gif.deinit()
+            self.gif = None
+            display.auto_refresh = self.previous_auto_refresh
+
+
+class HardwareScreen(Screen):
+    def __init__(self, buttons):
+        self.buttons = buttons
+
+    def enter(self, now):
+        self.test = HardwareTest()
+        self.group = displayio.Group()
+        self.group.append(text_label("HARDWARE TEST", 8, 20, 2))
+        self.button_text = text_label("", 8, 55)
+        self.led_text = text_label("", 8, 80)
+        self.rgb_text = text_label("", 8, 105)
+        self.hold_text = text_label("", 8, 200)
+        self.group.append(self.button_text)
+        self.group.append(self.led_text)
+        self.group.append(self.rgb_text)
+        self.group.append(text_label("B1 rainbow | B2 green", 8, 145))
+        self.group.append(text_label("B3 red     | B4 blue", 8, 165))
+        self.group.append(self.hold_text)
+        show_group(self.group)
+
+    def handle_event(self, button, event, now):
+        self.test.handle(button, event)
+
+    def update(self, now):
+        pressed = self.buttons.pressed
+        wheel = int(now * 10) % 17
+        rgb, mode = self.test.rgb(pressed, custom_wheel2(wheel, 16), 16)
+        rgb_led.color = rgb
+        button_text = "BUTTONS: " + " ".join(
+            "{}:{}".format(button, "DOWN" if pressed[button] else "UP")
+            for button in (1, 2, 3, 4)
+        )
+        led_text = "LED1 GREEN: {}  LED2 RED: {}".format(
+            "ON" if green_led1.value else "OFF",
+            "ON" if red_led2.value else "OFF",
+        )
+        rgb_text = "RGB: {} {}".format(mode.upper(), rgb)
+        back = BUTTON_BINDINGS["back"]
+        held = min(BUTTON_HOLD_SECONDS, now - self.buttons.pressed_at[back]) if pressed[back] else 0
+        hold_text = "Hold B{} for menu: {:.1f}/{:.1f}s".format(
+            back, held, BUTTON_HOLD_SECONDS
+        )
+        update_text(self.button_text, button_text)
+        update_text(self.led_text, led_text)
+        update_text(self.rgb_text, rgb_text)
+        update_text(self.hold_text, hold_text)
+
+    def exit(self):
+        self.group = None
+        self.button_text = None
+        self.led_text = None
+        self.rgb_text = None
+        self.hold_text = None
+
+
+class ExampleScreen(Screen):
+    """A small starting point for a custom screen."""
+
+    def enter(self, now):
+        self.group = displayio.Group()
+        self.group.append(text_label("Hello, badge!", 40, 90, 2))
+        self.group.append(text_label("Edit ExampleScreen in code.py", 32, 130))
+        self.group.append(text_label("Press Back for menu", 56, 160))
+        show_group(self.group)
+
+    def exit(self):
+        self.group = None
+
+
+badge_screen = generate_name_screen(first_name, last_name, title, organization)
+qr_screen1_string = qr_linkedin_url if qr_linkedin_url != '' else qr_email
+qr_screen1 = img_text_to_qr_func(qr_screen1_string, 200, 200, qr_screen1_string)
+qr_screen2_string = qr_first_name + ", " + qr_last_name
+qr_screen2 = img_text_to_qr_func(qr_screen2_string, 200, 200, qr_screen2_string)
+
+buttons = ButtonEvents(BUTTON_DEBOUNCE_SECONDS, BUTTON_HOLD_SECONDS)
+# Add a screen ID, a short menu title, and its Screen instance here.
+screen_entries = (
+    ("badge", "Badge", StaticScreen(badge_screen)),
+    ("contact_qr", "Contact QR", StaticScreen(qr_screen1)),
+    ("name_qr", "Name QR", StaticScreen(qr_screen2)),
+    ("gif", "GIF", GifScreen()),
+    ("hardware", "Hardware", HardwareScreen(buttons)),
+    ("example", "Example", ExampleScreen()),
+)
+navigation = Navigation(
+    tuple(entry[0] for entry in screen_entries),
+    BUTTON_BINDINGS,
+    interactive_screens=("hardware",),
+)
+screens = {entry[0]: entry[2] for entry in screen_entries}
+screens["menu"] = MenuScreen(navigation, tuple(entry[1] for entry in screen_entries))
+
+now = time.monotonic()
+screens[navigation.screen].enter(now)
+while True:
+    now = time.monotonic()
+    readings = {
+        1: not button_s1.value,
+        2: not button_s2.value,
+        3: not button_s3.value,
+        4: not button_s4.value,
+    }
+    for button, event in buttons.update(readings, now):
+        previous = navigation.screen
+        if navigation.handle(button, event):
+            screens[previous].exit()
+            gc.collect()
+            screens[navigation.screen].enter(now)
+            gc.collect()
+        else:
+            screens[navigation.screen].handle_event(button, event, now)
+    green_led1_blink()
+    if navigation.screen != "hardware":
+        rgb_led.color = custom_wheel2(int(now * 10) % 17, 16)
+    screens[navigation.screen].update(now)
+    time.sleep(0.02)

@@ -33,7 +33,8 @@ From the badge, QR, GIF, or example screen, **press and release Back** to open
 the menu. Move through the list with Up and Down; it wraps at either end.
 Select opens the highlighted screen. Back from the menu returns to the screen
 that opened it. The labels at the sides of the menu follow the configured
-physical buttons.
+physical buttons. The menu's hold hint reminds you that some interactive
+screens require holding Back instead of briefly pressing it.
 
 The green and red LEDs normally alternate, and the RGB LED cycles through
 colors. Menu navigation does not change the RGB mode.

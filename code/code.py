@@ -40,7 +40,7 @@ BUTTON_DEBOUNCE_SECONDS = 0.03
 BUTTON_HOLD_SECONDS = 2.0
 
 # --- Version ---
-version = '1.0.0'
+version = '1.0.1'
 
 # --- Hardware ---
 TFT_DC = microcontroller.pin.GPIO14
@@ -440,17 +440,22 @@ class MenuScreen(Screen):
 
     def enter(self, now):
         self.group = displayio.Group()
-        self.group.append(text_label("SCREENS", 112, 20, 2))
+        heading = text_label("MENU", 136, 20, 2)
+        heading.color = 0x3399FF
+        self.group.append(heading)
         positions = {1: (3, 65), 2: (3, 175), 3: (258, 65), 4: (258, 175)}
         for action, button in self.navigation.bindings.items():
             x, y = positions[button]
             self.group.append(text_label(action.upper(), x, y))
+            if action == "back":
+                self.group.append(text_label("(hold)", x, y + 13))
         self.rows = []
         for row in range(min(5, len(self.titles))):
             item = text_label("", 80, 65 + row * 28, 2)
             self.rows.append(item)
             self.group.append(item)
-        self.counter = text_label("", 145, 220)
+        self.group.append(text_label("(hold) BACK on some screens", 3, 220))
+        self.counter = text_label("", 0, 220)
         self.group.append(self.counter)
         self.last_selected = -1
         self.update(now)
@@ -466,7 +471,9 @@ class MenuScreen(Screen):
             index = start + row
             prefix = "> " if index == selected else "  "
             item.text = prefix + self.titles[index]
-        self.counter.text = "{}/{}".format(selected + 1, len(self.titles))
+        counter_text = "{}/{}".format(selected + 1, len(self.titles))
+        self.counter.text = counter_text
+        self.counter.x = DISPLAY_WIDTH - 2 - len(counter_text) * FONT_X_SIZE
 
     def exit(self):
         self.rows = None
